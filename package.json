@@ -30,7 +30,8 @@
     "build": "npm run clean && tsc -p tsconfig.build.json",
     "test": "vitest run",
     "examples": "npm run build && node examples/create-zhc-wallet.mjs && node examples/build-zhc-rawtx.mjs && node examples/rpc-fallback.mjs",
-    "check": "npm run build && npm test"
+    "check": "npm run build && npm test",
+    "prepack": "npm run build"
   },
   "dependencies": {
     "@bitcoinerlab/secp256k1": "^1.2.0",
