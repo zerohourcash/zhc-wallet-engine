@@ -1,0 +1,50 @@
+{
+  "name": "@zerohourcash/zhc-wallet-engine",
+  "version": "0.1.0",
+  "description": "Frontend-free TypeScript engine for ZHC Wallet: keys, BIP39, raw transactions, ZRC20 helpers, RPC and ZeroScan transport.",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+ssh://git@github.com/zerohourcash/zhc-wallet-engine.git"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "SECURITY.md",
+    "docs"
+  ],
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "clean": "rm -rf dist",
+    "build": "npm run clean && tsc -p tsconfig.build.json",
+    "test": "vitest run",
+    "check": "npm run build && npm test"
+  },
+  "dependencies": {
+    "@bitcoinerlab/secp256k1": "^1.2.0",
+    "@noble/hashes": "2.0.1",
+    "@scure/bip32": "^2.0.1",
+    "@scure/bip39": "^2.0.1",
+    "bitcoinjs-lib": "^7.0.1",
+    "buffer": "^6.0.3",
+    "ecpair": "^3.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "^20.12.12",
+    "typescript": "^5.2.2",
+    "vitest": "^4.1.4"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

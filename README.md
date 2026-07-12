@@ -1,0 +1,100 @@
+# ZHC Wallet Engine
+
+Frontend-free TypeScript engine for ZHC Wallet.
+
+This repository contains the reusable wallet core only. It does not include the
+PWA interface, branding, music, Easter eggs, application screens, production
+secrets, relayer private keys, or server-only business logic.
+
+## What Is Included
+
+- ZHC network constants.
+- ZHC private key / WIF helpers.
+- BIP39 ZHC wallet generation and restore.
+- ZHC address validation.
+- Raw ZHC transaction builder.
+- UTXO selection, split and consolidation helpers.
+- ZRC20 transfer transaction builder.
+- ABI helpers for contract calls.
+- Gas-free sender signature helper.
+- JSON-RPC client with endpoint fallback.
+- ZeroScan client with endpoint fallback.
+
+## Install
+
+```bash
+npm install @zerohourcash/zhc-wallet-engine
+```
+
+## Basic Usage
+
+```ts
+import {
+  generateBip39ZhcWallet,
+  buildRawZhcTxWithMeta,
+  ZeroscanClient,
+} from "@zerohourcash/zhc-wallet-engine";
+
+const wallet = generateBip39ZhcWallet(12);
+console.log(wallet.address);
+
+const zeroscan = new ZeroscanClient();
+const utxos = await zeroscan.getUtxos(wallet.address);
+
+const tx = buildRawZhcTxWithMeta({
+  wifOrHex: wallet.privateKeyWif,
+  fromAddress: wallet.address,
+  toAddress: "ZGqDPGCds5CBRHLZZCnYWsYWYPF3i9NCvi",
+  amountZhc: 1,
+  utxos,
+});
+
+console.log(tx.hex);
+```
+
+## ZRC20 Transfer
+
+```ts
+import { buildRawZrc20TxWithMeta } from "@zerohourcash/zhc-wallet-engine";
+
+const tx = buildRawZrc20TxWithMeta({
+  wifOrHex: "L...",
+  fromAddress: "Z...",
+  toAddress: "Z...",
+  token: {
+    contract: "a48d0ee7365ce1add8e595de4d54344239f8ca28",
+    addressHex: "a48d0ee7365ce1add8e595de4d54344239f8ca28",
+    symbol: "USDZ",
+    decimals: 8,
+    balance: 0,
+  },
+  amountHuman: 0.1,
+  gasContractZhc: 0.4,
+  utxos,
+});
+```
+
+## Design Rule
+
+The engine stays UI-neutral. Any app can build its own interface on top of this
+package, but the cryptographic and transaction-building logic can be audited
+separately.
+
+## Multichain Direction
+
+ZHC is the first stable engine layer. Other blockchains should be added through
+adapters, not mixed into the ZHC raw transaction module. See
+[`docs/MULTICHAIN.md`](docs/MULTICHAIN.md).
+
+## Development
+
+```bash
+npm install
+npm test
+npm run build
+```
+
+## Security
+
+Never commit real private keys, seed phrases, production relayer keys, API
+tokens, or server-only credentials. See [`SECURITY.md`](SECURITY.md).
