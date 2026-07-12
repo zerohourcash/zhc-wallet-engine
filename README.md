@@ -1,5 +1,9 @@
 # ZHC Wallet Engine
 
+[![test](https://github.com/zerohourcash/zhc-wallet-engine/actions/workflows/test.yml/badge.svg)](https://github.com/zerohourcash/zhc-wallet-engine/actions/workflows/test.yml)
+[![npm version](https://img.shields.io/npm/v/@zerohourcash/zhc-wallet-engine.svg)](https://www.npmjs.com/package/@zerohourcash/zhc-wallet-engine)
+[![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 Frontend-free TypeScript engine for ZHC Wallet.
 
 This repository contains the reusable wallet core only. It does not include the
@@ -19,6 +23,13 @@ secrets, relayer private keys, or server-only business logic.
 - Gas-free sender signature helper.
 - JSON-RPC client with endpoint fallback.
 - ZeroScan client with endpoint fallback.
+- Multichain adapter layout:
+  - `src/chains/zhc`
+  - `src/chains/bitcoin`
+  - `src/chains/qtum`
+  - `src/chains/evm`
+  - `src/chains/tron`
+  - `src/chains/ton`
 
 ## Install
 
@@ -86,12 +97,32 @@ ZHC is the first stable engine layer. Other blockchains should be added through
 adapters, not mixed into the ZHC raw transaction module. See
 [`docs/MULTICHAIN.md`](docs/MULTICHAIN.md).
 
+The non-ZHC adapters are exported as typed placeholders and intentionally throw
+`ChainAdapterNotImplementedError` until each chain is implemented and tested.
+
+## Documentation
+
+- [`docs/API.md`](docs/API.md) - public API reference.
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) - module layout.
+- [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md) - threat model and app checks.
+- [`docs/AUDIT_NOTES.md`](docs/AUDIT_NOTES.md) - signing vs non-signing functions.
+- [`docs/MULTICHAIN.md`](docs/MULTICHAIN.md) - adapter plan.
+
+## Examples
+
+```bash
+npm run examples
+```
+
+Individual examples live in [`examples/`](examples/).
+
 ## Development
 
 ```bash
 npm install
 npm test
 npm run build
+npm run examples
 ```
 
 ## Security

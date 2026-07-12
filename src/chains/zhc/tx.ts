@@ -779,6 +779,9 @@ export function buildRawZhcTxWithMeta(params: {
 
   const amountSat = zhcToSats(params.amountZhc);
   if (amountSat <= 0n) throw new Error("Amount must be greater than zero.");
+  if (amountSat <= DUST_CHANGE_SAT) {
+    throw new Error("Amount is below the minimum standard ZHC output size.");
+  }
   const serviceFee = serviceFeeOutput(params);
 
   const selection = selectCoins({

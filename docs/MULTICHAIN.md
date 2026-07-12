@@ -5,7 +5,7 @@ into the ZHC raw transaction module.
 
 ## Recommended Model
 
-Use adapters:
+Use adapters from `src/chains/types.ts`:
 
 ```ts
 interface WalletChainAdapter {
@@ -29,6 +29,20 @@ interface WalletChainAdapter {
 6. Solana - separate adapter; it is not compatible with Bitcoin or EVM signing.
 7. Monero - separate privacy-focused adapter; heavier and should not be bundled
    by default.
+
+## Current Repository Layout
+
+```text
+src/chains/zhc      # implemented
+src/chains/bitcoin  # typed placeholder
+src/chains/qtum     # typed placeholder
+src/chains/evm      # typed placeholder
+src/chains/tron     # typed placeholder
+src/chains/ton      # typed placeholder
+```
+
+The placeholders intentionally throw `ChainAdapterNotImplementedError`. This is
+safer than exposing incomplete transaction logic.
 
 ## Rule
 

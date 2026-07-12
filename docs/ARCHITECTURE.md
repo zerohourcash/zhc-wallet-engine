@@ -4,15 +4,30 @@
 
 ## Layers
 
-- `network` - ZHC network constants for bitcoinjs-compatible address and WIF
+- `chains/zhc/network` - ZHC network constants for bitcoinjs-compatible address and WIF
   handling.
-- `mnemonic` - BIP39-only ZHC derivation.
-- `tx` - raw transaction builder for ZHC, ZRC20 transfers, contract calls and
+- `chains/zhc/mnemonic` - BIP39-only ZHC derivation.
+- `chains/zhc/tx` - raw transaction builder for ZHC, ZRC20 transfers, contract calls and
   contract creation.
-- `utxoSpendability` - filters immature coinbase/coinstake-like outputs before
+- `chains/zhc/utxoSpendability` - filters immature coinbase/coinstake-like outputs before
   signing.
-- `rpc` - JSON-RPC fallback client.
-- `zeroscan` - explorer API fallback client.
+- `chains/zhc/rpc` - JSON-RPC fallback client.
+- `chains/zhc/zeroscan` - explorer API fallback client.
+- `chains/types` - chain adapter interfaces.
+- `chains/bitcoin`, `chains/qtum`, `chains/evm`, `chains/tron`, `chains/ton` -
+  typed adapter placeholders.
+
+## Public Entry Point
+
+`src/index.ts` exports the ZHC API at the top level for convenience and also
+exports namespaced chain modules:
+
+```ts
+import { buildRawZhcTxWithMeta, zhc, bitcoin } from "@zerohourcash/zhc-wallet-engine";
+```
+
+The non-ZHC namespaces currently expose adapter placeholders only. They are not
+production send engines yet.
 
 ## Non-Goals
 

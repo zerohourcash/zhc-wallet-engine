@@ -5,8 +5,8 @@ import {
   isValidBip39Mnemonic,
   normalizeMnemonicPhrase,
   ZHC_DEFAULT_DERIVATION_PATH,
-} from "../src/mnemonic.js";
-import { addressFromKeyPair, keyPairFromSecret } from "../src/tx.js";
+} from "../src/chains/zhc/mnemonic.js";
+import { addressFromKeyPair, keyPairFromSecret } from "../src/chains/zhc/tx.js";
 
 describe("BIP39 ZHC wallet derivation", () => {
   it("normalizes spaces and case", () => {

@@ -10,6 +10,7 @@
   },
   "files": [
     "dist",
+    "examples",
     "README.md",
     "SECURITY.md",
     "docs"
@@ -28,6 +29,7 @@
     "clean": "rm -rf dist",
     "build": "npm run clean && tsc -p tsconfig.build.json",
     "test": "vitest run",
+    "examples": "npm run build && node examples/create-zhc-wallet.mjs && node examples/build-zhc-rawtx.mjs && node examples/rpc-fallback.mjs",
     "check": "npm run build && npm test"
   },
   "dependencies": {

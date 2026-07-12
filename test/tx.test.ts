@@ -1,7 +1,7 @@
 /** @vitest-environment node */
 import { describe, expect, it } from "vitest";
 import * as bitcoin from "bitcoinjs-lib";
-import { ZHC_NETWORK } from "../src/network.js";
+import { ZHC_NETWORK } from "../src/chains/zhc/network.js";
 import {
   abiCallData,
   abiEncodeAddress,
@@ -19,8 +19,8 @@ import {
   keyPairFromSecret,
   newRandomKeyPair,
   validateZhcAddress,
-} from "../src/tx.js";
-import type { UtxoEntry } from "../src/types.js";
+} from "../src/chains/zhc/tx.js";
+import type { UtxoEntry } from "../src/chains/zhc/types.js";
 
 const ZHC_SERVICE_FEE_ADDRESS = "ZGqDPGCds5CBRHLZZCnYWsYWYPF3i9NCvi";
 const ZHC_SERVICE_FEE_AMOUNT = 0.5;
