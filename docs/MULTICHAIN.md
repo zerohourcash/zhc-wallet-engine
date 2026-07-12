@@ -48,3 +48,15 @@ safer than exposing incomplete transaction logic.
 
 The default bundle should stay light. Heavy chain adapters should be optional
 imports so browser wallets do not pay for code they do not use.
+
+## Security Rules
+
+- Each chain adapter owns its derivation path, address codec, fee model,
+  transaction serialization and broadcast client.
+- No adapter may reuse mutable signing state from another adapter.
+- Shared BIP39 mnemonics are allowed only through explicit per-chain derivation.
+- Account-based chains must not share nonce/gas state with UTXO chains.
+- UTXO filters for ZHC/Bitcoin/Qtum must stay chain-specific because maturity,
+  script policy and dust rules can differ.
+- Placeholder adapters must throw until signing, tests and threat-model notes
+  exist for that chain.

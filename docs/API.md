@@ -48,6 +48,13 @@ Does not broadcast. Returns:
 - change;
 - estimated size.
 
+Optional safety parameters:
+
+- `feeZhc`: explicit user fee. The engine still applies the recommended minimum
+  and byte-size fee if they are higher.
+- `maxFeeZhc`: hard upper bound. The builder throws if selected UTXO would make
+  the transaction exceed this fee.
+
 ### `buildRawZhcUtxoSplitTxWithMeta(params)`
 
 Splits one large UTXO into multiple outputs on the same address.
@@ -68,13 +75,33 @@ Required token fields:
 - `addressHex`;
 - `decimals`.
 
+The builder creates a `transfer(address,uint256)` calldata payload and signs the
+ZHC raw transaction locally. It rejects token amounts with more decimal places
+than the token supports instead of truncating them.
+
 ## ABI Helpers
 
 - `abiMethodId(signature)`
 - `abiEncodeUint256(value)`
 - `abiEncodeAddress(address)`
 - `abiCallData(signature, encodedArgs?)`
+- `decodeZrc20TransferData(dataHex)`
 - `tokenAmountToBaseUnits(amount, decimals)`
+
+Security invariants:
+
+- `abiEncodeUint256` rejects negative values and values above `2^256 - 1`.
+- `abiCallData` requires each encoded argument to be exactly one 32-byte ABI
+  word.
+- `decodeZrc20TransferData` accepts only exact
+  `transfer(address,uint256)` calldata without tail data.
+
+## Policy Constants
+
+- `SATOSHIS_PER_ZHC`
+- `ZHC_STANDARD_DUST_SAT`
+- `MIN_RECOMMENDED_FEE_SAT`
+- `DEFAULT_FEE_RATE_SAT_PER_KB`
 
 ## RPC
 

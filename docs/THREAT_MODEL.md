@@ -26,6 +26,9 @@ the application that supplies private keys, UTXO and broadcast endpoints.
 - Server relayer security.
 - Exchange, DEX or liquidity logic.
 - Protection after a private key or seed phrase is compromised.
+- Strong side-channel resistance against a compromised JavaScript runtime. The
+  package avoids intentional secret logging/storage, but applications must treat
+  hostile browsers, extensions and debuggers as key-compromise scenarios.
 
 ## Main Risks
 
@@ -40,6 +43,22 @@ still run `testmempoolaccept` or equivalent preflight before broadcast.
 The engine applies a minimum ZHC fee and raises fee for large input sets by
 estimated transaction size.
 
+Current policy constants:
+
+- `ZHC_STANDARD_DUST_SAT = 10_000` satoshi (`0.0001 ZHC`).
+- `MIN_RECOMMENDED_FEE_SAT = 10_000_000` satoshi (`0.1 ZHC`).
+- `DEFAULT_FEE_RATE_SAT_PER_KB = 400_000` satoshi per kilobyte.
+
+The fee formula is:
+
+```text
+byteFee = ceil(estimatedBytes * DEFAULT_FEE_RATE_SAT_PER_KB / 1000)
+fee = max(MIN_RECOMMENDED_FEE_SAT, userFeeZhc, byteFee)
+```
+
+Applications can pass `maxFeeZhc` to signing builders to reject transactions
+that would overpay because of extremely fragmented UTXO.
+
 ### Dust outputs
 
 Native ZHC sends below the standard output threshold are rejected before signing.
@@ -49,10 +68,37 @@ Native ZHC sends below the standard output threshold are rejected before signing
 RPC and ZeroScan clients try configured endpoints in order. Applications should
 provide more than one endpoint in production.
 
+Endpoints can rate-limit, hang or return inconsistent data. Production
+integrations should use short timeouts, ordered fallback, temporary cooldowns for
+failing endpoints and mempool preflight where available.
+
+Explorer and RPC access also exposes address-query patterns. For better privacy,
+applications should prefer their own nodes/proxies, batch requests where
+possible and avoid querying every address on every screen render.
+
 ### Private key exposure
 
 The engine accepts private keys only as function input. It does not store keys.
 Embedding apps must keep keys encrypted and local.
+
+The engine does not intentionally log keys, include supplied key material in
+error messages, or keep private keys in module-level caches. The only module
+singleton is the lazy `ECPair` factory, which stores no user key.
+
+### ABI and ZRC20 calldata mistakes
+
+Incorrect ABI encoding can transfer the wrong amount or send to the wrong
+address. The engine validates `uint256` bounds, 32-byte ABI argument words,
+contract address length and ZRC20 transfer calldata shape. Applications should
+still decode generated calldata and show selector, recipient and amount to the
+user before signing/broadcast.
+
+### Multichain expansion
+
+Non-ZHC adapters must not share mutable signing state with ZHC. Shared BIP39
+mnemonics require chain-specific derivation paths, address encoders, fee models
+and broadcast clients. A failure in one adapter must not alter UTXO selection,
+fee policy or key handling in another adapter.
 
 ## Recommended Application Checks
 
@@ -60,6 +106,8 @@ Before broadcasting:
 
 1. Build raw transaction locally.
 2. Decode raw transaction and show recipient, amount, fee and selected inputs.
-3. Run mempool preflight when available.
-4. Broadcast through at least two fallback channels if needed.
-5. Store selected outpoints temporarily until the next block.
+3. For contract/ZRC20 calls, decode calldata and verify selector, recipient,
+   amount and absence of unexpected tail data.
+4. Run mempool preflight when available.
+5. Broadcast through at least two fallback channels if needed.
+6. Store selected outpoints temporarily until the next block.

@@ -18,8 +18,10 @@ secrets, relayer private keys, or server-only business logic.
 - ZHC address validation.
 - Raw ZHC transaction builder.
 - UTXO selection, split and consolidation helpers.
+- Dust, fee and optional `maxFeeZhc` guards for fragmented UTXO sets.
 - ZRC20 transfer transaction builder.
 - ABI helpers for contract calls.
+- ZRC20 calldata decoder for independent UI/preflight checks.
 - Gas-free sender signature helper.
 - JSON-RPC client with endpoint fallback.
 - ZeroScan client with endpoint fallback.
@@ -129,3 +131,8 @@ npm run examples
 
 Never commit real private keys, seed phrases, production relayer keys, API
 tokens, or server-only credentials. See [`SECURITY.md`](SECURITY.md).
+
+The engine does not store keys, does not broadcast from signing builders and
+does not intentionally log or echo private key material in errors. Applications
+should still decode raw transactions/calldata and run mempool preflight before
+broadcast.

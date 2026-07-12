@@ -63,6 +63,31 @@ describe("ZHC transaction edge cases", () => {
     expect(tx.feeSat).toBeGreaterThan(10_000_000);
   });
 
+  it("can reject fragmented spends that exceed an explicit max fee", () => {
+    const kp = newRandomKeyPair();
+    const address = addressFromKeyPair(kp);
+    const scriptPubKey = scriptPubKeyFor(address);
+    const utxos: UtxoEntry[] = Array.from({ length: 500 }, (_, index) => ({
+      transactionId: (index + 1).toString(16).padStart(64, "0"),
+      outputIndex: 0,
+      value: 1_000_000,
+      scriptPubKey,
+      confirmations: 50,
+    }));
+
+    expect(() =>
+      buildRawZhcTxWithMeta({
+        wifOrHex: kp.toWIF(),
+        fromAddress: address,
+        toAddress: address,
+        amountZhc: 4.4,
+        feeZhc: 0.0001,
+        maxFeeZhc: 0.1,
+        utxos,
+      }),
+    ).toThrow(/exceeds maxFeeZhc/);
+  });
+
   it("ignores immature coinstake-like outputs and uses mature alternatives", () => {
     const kp = newRandomKeyPair();
     const address = addressFromKeyPair(kp);

@@ -3,6 +3,7 @@ import { Buffer } from "buffer";
 import { ECPairFactory, type ECPairInterface } from "ecpair";
 import { keccak_256 } from "@noble/hashes/sha3.js";
 import { secp256k1 as ecc } from "./ecc.js";
+import { SATOSHIS_PER_ZHC } from "./constants.js";
 import { ZHC_NETWORK } from "./network.js";
 import type { UtxoEntry, Zrc20BalanceRow } from "./types.js";
 import {
@@ -26,11 +27,12 @@ function getECPair() {
   return lazyECPair;
 }
 
-const SATOSHIS_PER_ZHC = 100_000_000n;
 export const MIN_RECOMMENDED_FEE_SAT = 10_000_000n; // 0.1 ZHC
-const DEFAULT_FEE_RATE_SAT_PER_KB = 400_000n;
-const DUST_CHANGE_SAT = 10_000n;
+export const DEFAULT_FEE_RATE_SAT_PER_KB = 400_000n;
+export const ZHC_STANDARD_DUST_SAT = 10_000n;
+const DUST_CHANGE_SAT = ZHC_STANDARD_DUST_SAT;
 const MIN_CONTRACT_OUTPUT_SAT = DUST_CHANGE_SAT;
+const UINT256_MAX = (1n << 256n) - 1n;
 const P2PKH_INPUT_BYTES = 148;
 const P2PK_INPUT_BYTES = 114;
 const P2PKH_OUTPUT_BYTES = 34;
@@ -94,8 +96,29 @@ function zhcToSats(value: number | string): bigint {
     throw new Error(`Invalid ZHC amount: ${text}`);
   }
   const [whole, fraction = ""] = text.split(".");
+  if (fraction.length > 8) {
+    throw new Error("ZHC amount has more than 8 decimal places.");
+  }
   const paddedFraction = `${fraction}00000000`.slice(0, 8);
   return BigInt(whole) * SATOSHIS_PER_ZHC + BigInt(paddedFraction);
+}
+
+function maxFeeSatFromZhc(value: number | undefined): bigint | undefined {
+  if (value === undefined) return undefined;
+  const sat = zhcToSats(value);
+  if (sat <= 0n) throw new Error("Maximum fee must be greater than zero.");
+  return sat;
+}
+
+function assertFeeWithinLimit(
+  feeSat: bigint,
+  maxFeeSat: bigint | undefined,
+): void {
+  if (maxFeeSat !== undefined && feeSat > maxFeeSat) {
+    throw new Error(
+      `Estimated fee ${formatZhc(feeSat)} ZHC exceeds maxFeeZhc ${formatZhc(maxFeeSat)} ZHC. Reorganize/split UTXO or raise maxFeeZhc explicitly.`,
+    );
+  }
 }
 
 function contractGas(params: {
@@ -388,6 +411,7 @@ function selectCoins(params: {
   utxos: UtxoEntry[];
   paymentSat: bigint;
   feeSat?: bigint;
+  maxFeeSat?: bigint;
   outputBytes: number[];
   excludedOutpoints?: Iterable<string>;
 }): CoinSelectionResult {
@@ -426,6 +450,7 @@ function selectCoins(params: {
     ]);
 
     const calculatedFeeSat = feeForBytes(estimatedBytes, params.feeSat);
+    assertFeeWithinLimit(calculatedFeeSat, params.maxFeeSat);
     if (calculatedFeeSat <= actualFeeSat) break;
     feeSat = calculatedFeeSat;
   }
@@ -436,6 +461,7 @@ function selectCoins(params: {
       `Insufficient funds: ${formatZhc(total)} < ${formatZhc(params.paymentSat + feeSat)} ZHC`,
     );
   }
+  assertFeeWithinLimit(actualFeeSat, params.maxFeeSat);
 
   return {
     selected,
@@ -458,8 +484,18 @@ export function buildTokenTransferScript(params: {
   dataHex: string;
   contractAddressHex: string;
 }): Buffer {
-  const dataBytes = Buffer.from(params.dataHex, "hex");
-  const addrBytes = Buffer.from(params.contractAddressHex, "hex");
+  if (!Number.isInteger(params.gasLimit) || params.gasLimit <= 0) {
+    throw new Error("Gas limit must be a positive integer.");
+  }
+  if (!Number.isInteger(params.gasPrice) || params.gasPrice <= 0) {
+    throw new Error("Gas price must be a positive integer.");
+  }
+  const dataHex = normalizeEvenHex(params.dataHex, "contract data");
+  const contractAddressHex = normalizeContractAddressHex(
+    params.contractAddressHex,
+  );
+  const dataBytes = Buffer.from(dataHex, "hex");
+  const addrBytes = Buffer.from(contractAddressHex, "hex");
   return Buffer.from(bitcoin.script.compile([
     Buffer.from(bitcoin.script.number.encode(4)),
     Buffer.from(bitcoin.script.number.encode(params.gasLimit)),
@@ -486,10 +522,10 @@ export function buildContractCreateScript(params: {
 }
 
 function buildTransferDataHex(toAddress: string, tokenUnits: bigint): string {
-  const methodId = "a9059cbb";
-  const toHex = getHexAddressFromZhcAddress(toAddress).padStart(64, "0");
-  const amountHex = tokenUnits.toString(16).padStart(64, "0");
-  return methodId + toHex + amountHex;
+  return abiCallData("transfer(address,uint256)", [
+    abiEncodeAddress(toAddress),
+    abiEncodeUint256(tokenUnits),
+  ]);
 }
 
 function pushData(data: Buffer): Buffer {
@@ -583,7 +619,24 @@ export function abiEncodeUint256(value: bigint | number | string): string {
   const bigintValue =
     typeof value === "bigint" ? value : BigInt(String(value).trim());
   if (bigintValue < 0n) throw new Error("uint256 cannot be negative.");
+  if (bigintValue > UINT256_MAX) throw new Error("uint256 overflow.");
   return bigintValue.toString(16).padStart(64, "0");
+}
+
+function normalizeEvenHex(value: string, label: string): string {
+  const hex = value.replace(/^0x/i, "").toLowerCase();
+  if (hex.length % 2 !== 0 || !/^[0-9a-f]*$/.test(hex)) {
+    throw new Error(`Invalid ${label} hex.`);
+  }
+  return hex;
+}
+
+function normalizeContractAddressHex(value: string): string {
+  const hex = normalizeEvenHex(value, "contract address");
+  if (!/^[0-9a-f]{40}$/.test(hex)) {
+    throw new Error("Invalid contract address hex.");
+  }
+  return hex;
 }
 
 export function abiEncodeAddress(address: string): string {
@@ -600,7 +653,42 @@ export function abiCallData(
   signature: string,
   encodedArgs: string[] = [],
 ): string {
-  return `${abiMethodId(signature)}${encodedArgs.join("")}`;
+  const args = encodedArgs.map((arg) => {
+    const hex = normalizeEvenHex(arg, "ABI argument");
+    if (hex.length !== 64) {
+      throw new Error("ABI argument must be exactly 32 bytes.");
+    }
+    return hex;
+  });
+  return `${abiMethodId(signature)}${args.join("")}`;
+}
+
+export interface DecodedZrc20Transfer {
+  selector: string;
+  toAddressHex: string;
+  amount: bigint;
+}
+
+export const ZRC20_TRANSFER_SELECTOR = "a9059cbb";
+
+export function decodeZrc20TransferData(dataHex: string): DecodedZrc20Transfer {
+  const data = normalizeEvenHex(dataHex, "ZRC20 transfer data");
+  if (data.length !== 8 + 64 + 64) {
+    throw new Error(
+      "ZRC20 transfer data must contain selector, address and amount only.",
+    );
+  }
+  const selector = data.slice(0, 8);
+  if (selector !== ZRC20_TRANSFER_SELECTOR) {
+    throw new Error("Unsupported ZRC20 selector.");
+  }
+  const addressWord = data.slice(8, 72);
+  const amountWord = data.slice(72, 136);
+  return {
+    selector,
+    toAddressHex: addressWord.slice(24),
+    amount: BigInt(`0x${amountWord}`),
+  };
 }
 
 function parsePrivateKey(secret: string): ECPairInterface {
@@ -619,37 +707,43 @@ function parsePrivateKey(secret: string): ECPairInterface {
   }
 }
 
-function tokenAmountToUnits(amountHuman: number, decimals: number): bigint {
-  const normalized =
-    typeof amountHuman === "number"
-      ? trimFixedDecimal(
-          amountHuman.toFixed(Math.min(Math.max(decimals, 0), 20)),
-        )
-      : String(amountHuman);
-  const [whole, fraction = ""] = normalized.split(".");
-  if (!/^\d+$/.test(whole) || !/^\d*$/.test(fraction)) {
-    throw new Error("Invalid token amount.");
+function validateTokenDecimals(decimals: number): number {
+  const value = Math.floor(Number(decimals));
+  if (!Number.isInteger(value) || value < 0 || value > 77) {
+    throw new Error("Invalid token decimals.");
   }
-  const units = `${whole}${fraction.padEnd(decimals, "0").slice(0, decimals)}`;
-  return BigInt(units || "0");
+  return value;
 }
 
-export function tokenAmountToBaseUnits(
+function tokenAmountToUnits(
   amountHuman: number | string,
   decimals: number,
 ): bigint {
+  const safeDecimals = validateTokenDecimals(decimals);
   const normalized =
     typeof amountHuman === "number"
       ? trimFixedDecimal(
-          amountHuman.toFixed(Math.min(Math.max(decimals, 0), 20)),
+          amountHuman.toFixed(Math.min(safeDecimals, 20)),
         )
       : String(amountHuman).trim();
   const [whole, fraction = ""] = normalized.split(".");
   if (!/^\d+$/.test(whole) || !/^\d*$/.test(fraction)) {
     throw new Error("Invalid token amount.");
   }
-  const units = `${whole}${fraction.padEnd(decimals, "0").slice(0, decimals)}`;
-  return BigInt(units || "0");
+  if (fraction.length > safeDecimals) {
+    throw new Error("Token amount has more decimal places than token decimals.");
+  }
+  const units = `${whole}${fraction.padEnd(safeDecimals, "0")}`;
+  const parsed = BigInt(units || "0");
+  if (parsed > UINT256_MAX) throw new Error("Token amount exceeds uint256.");
+  return parsed;
+}
+
+export function tokenAmountToBaseUnits(
+  amountHuman: number | string,
+  decimals: number,
+): bigint {
+  return tokenAmountToUnits(amountHuman, decimals);
 }
 
 function addInputs(tx: bitcoin.Transaction, selected: NormalizedUtxo[]): void {
@@ -755,6 +849,7 @@ export function buildRawZhcTx(params: {
   toAddress: string;
   amountZhc: number;
   feeZhc?: number;
+  maxFeeZhc?: number;
   serviceFeeAddress?: string;
   serviceFeeZhc?: number;
   utxos: UtxoEntry[];
@@ -769,6 +864,7 @@ export function buildRawZhcTxWithMeta(params: {
   toAddress: string;
   amountZhc: number;
   feeZhc?: number;
+  maxFeeZhc?: number;
   serviceFeeAddress?: string;
   serviceFeeZhc?: number;
   utxos: UtxoEntry[];
@@ -788,6 +884,7 @@ export function buildRawZhcTxWithMeta(params: {
     utxos: params.utxos,
     paymentSat: amountSat + (serviceFee?.sat ?? 0n),
     feeSat: params.feeZhc === undefined ? undefined : zhcToSats(params.feeZhc),
+    maxFeeSat: maxFeeSatFromZhc(params.maxFeeZhc),
     outputBytes: [
       P2PKH_OUTPUT_BYTES,
       ...(serviceFee ? [P2PKH_OUTPUT_BYTES] : []),
@@ -824,6 +921,7 @@ export function buildRawZhcUtxoReorgTxWithMeta(params: {
   wifOrHex: string;
   address: string;
   feeZhc?: number;
+  maxFeeZhc?: number;
   serviceFeeAddress?: string;
   serviceFeeZhc?: number;
   utxos: UtxoEntry[];
@@ -865,6 +963,7 @@ export function buildRawZhcUtxoReorgTxWithMeta(params: {
     ...(serviceFee ? [P2PKH_OUTPUT_BYTES] : []),
   ]);
   const feeSat = feeForBytes(estimatedBytes, requestedFeeSat);
+  assertFeeWithinLimit(feeSat, maxFeeSatFromZhc(params.maxFeeZhc));
   const outputSat = inputTotalSat - feeSat - (serviceFee?.sat ?? 0n);
   if (outputSat <= DUST_CHANGE_SAT) {
     throw new Error("Selected UTXO total does not cover the recommended fee.");
@@ -894,6 +993,7 @@ export function buildRawZhcUtxoSplitTxWithMeta(params: {
   wifOrHex: string;
   address: string;
   feeZhc?: number;
+  maxFeeZhc?: number;
   serviceFeeAddress?: string;
   serviceFeeZhc?: number;
   utxos: UtxoEntry[];
@@ -933,6 +1033,7 @@ export function buildRawZhcUtxoSplitTxWithMeta(params: {
     ],
   );
   const feeSat = feeForBytes(estimatedBytes, requestedFeeSat);
+  assertFeeWithinLimit(feeSat, maxFeeSatFromZhc(params.maxFeeZhc));
   const outputTotalSat = selected.valueSat - feeSat - (serviceFee?.sat ?? 0n);
   const baseOutputSat = outputTotalSat / BigInt(outputCount);
   const remainderSat = outputTotalSat % BigInt(outputCount);
@@ -974,6 +1075,7 @@ export function buildRawZhcFixedOutputsTxWithMeta(params: {
   outputAmountZhc: number;
   outputCount: number;
   feeZhc?: number;
+  maxFeeZhc?: number;
   serviceFeeAddress?: string;
   serviceFeeZhc?: number;
   utxos: UtxoEntry[];
@@ -996,6 +1098,7 @@ export function buildRawZhcFixedOutputsTxWithMeta(params: {
     utxos: params.utxos,
     paymentSat,
     feeSat: params.feeZhc === undefined ? undefined : zhcToSats(params.feeZhc),
+    maxFeeSat: maxFeeSatFromZhc(params.maxFeeZhc),
     outputBytes: [
       ...Array.from({ length: outputCount }, () => P2PKH_OUTPUT_BYTES),
       ...(serviceFee ? [P2PKH_OUTPUT_BYTES] : []),
@@ -1034,6 +1137,7 @@ export function buildRawConsolidateAllStakeUtxosTx(params: {
   wifOrHex: string;
   fromAddress: string;
   feeZhc?: number;
+  maxFeeZhc?: number;
   utxos: UtxoEntry[];
   forceImmatureStake: boolean;
 }): string {
@@ -1053,6 +1157,7 @@ export function buildRawConsolidateAllStakeUtxosTx(params: {
     params.feeZhc === undefined ? undefined : zhcToSats(params.feeZhc);
   const estimatedBytes = estimateTxBytes(selected, [P2PKH_OUTPUT_BYTES]);
   const feeSat = feeForBytes(estimatedBytes, requestedFeeSat);
+  assertFeeWithinLimit(feeSat, maxFeeSatFromZhc(params.maxFeeZhc));
   const inputTotalSat = selected.reduce((sum, utxo) => sum + utxo.valueSat, 0n);
   const outSat = inputTotalSat - feeSat;
   if (outSat <= DUST_CHANGE_SAT) {
@@ -1074,6 +1179,7 @@ export function buildRawZrc20Tx(params: {
   token: Zrc20BalanceRow;
   amountHuman: number;
   feeZhc?: number;
+  maxFeeZhc?: number;
   serviceFeeAddress?: string;
   serviceFeeZhc?: number;
   gasContractZhc: number;
@@ -1090,6 +1196,7 @@ export function buildRawZrc20TxWithMeta(params: {
   token: Zrc20BalanceRow;
   amountHuman: number;
   feeZhc?: number;
+  maxFeeZhc?: number;
   serviceFeeAddress?: string;
   serviceFeeZhc?: number;
   gasContractZhc: number;
@@ -1115,6 +1222,7 @@ export function buildRawZrc20TxWithMeta(params: {
     utxos: params.utxos,
     paymentSat: gasContractSat + (serviceFee?.sat ?? 0n),
     feeSat: params.feeZhc === undefined ? undefined : zhcToSats(params.feeZhc),
+    maxFeeSat: maxFeeSatFromZhc(params.maxFeeZhc),
     outputBytes: [
       CONTRACT_OUTPUT_BYTES,
       ...(serviceFee ? [P2PKH_OUTPUT_BYTES] : []),
@@ -1167,6 +1275,7 @@ export function buildRawContractCallTx(params: {
   dataHex: string;
   amountZhc?: number;
   feeZhc?: number;
+  maxFeeZhc?: number;
   serviceFeeAddress?: string;
   serviceFeeZhc?: number;
   gasContractZhc: number;
@@ -1185,6 +1294,7 @@ export function buildRawContractCallTxWithMeta(params: {
   dataHex: string;
   amountZhc?: number;
   feeZhc?: number;
+  maxFeeZhc?: number;
   serviceFeeAddress?: string;
   serviceFeeZhc?: number;
   gasContractZhc: number;
@@ -1194,16 +1304,8 @@ export function buildRawContractCallTxWithMeta(params: {
   excludedOutpoints?: Iterable<string>;
 }): BuiltTransaction {
   validateZhcAddress(params.fromAddress);
-  const contractHex = params.contractAddressHex
-    .replace(/^0x/i, "")
-    .toLowerCase();
-  const dataHex = params.dataHex.replace(/^0x/i, "").toLowerCase();
-  if (!/^[0-9a-f]{40}$/.test(contractHex)) {
-    throw new Error("Invalid contract address hex.");
-  }
-  if (dataHex.length % 2 !== 0 || !/^[0-9a-f]*$/.test(dataHex)) {
-    throw new Error("Invalid contract data hex.");
-  }
+  const contractHex = normalizeContractAddressHex(params.contractAddressHex);
+  const dataHex = normalizeEvenHex(params.dataHex, "contract data");
 
   const amountSat = zhcToSats(params.amountZhc ?? 0);
   const contractOutputSat = amountSat;
@@ -1214,6 +1316,7 @@ export function buildRawContractCallTxWithMeta(params: {
     utxos: params.utxos,
     paymentSat: contractOutputSat + gas.gasSat + (serviceFee?.sat ?? 0n),
     feeSat: params.feeZhc === undefined ? undefined : zhcToSats(params.feeZhc),
+    maxFeeSat: maxFeeSatFromZhc(params.maxFeeZhc),
     outputBytes: [
       CONTRACT_OUTPUT_BYTES,
       ...(serviceFee ? [P2PKH_OUTPUT_BYTES] : []),
@@ -1259,6 +1362,7 @@ export function buildRawContractCreateTx(params: {
   dataHex: string;
   amountZhc?: number;
   feeZhc?: number;
+  maxFeeZhc?: number;
   serviceFeeAddress?: string;
   serviceFeeZhc?: number;
   gasContractZhc: number;
@@ -1276,6 +1380,7 @@ export function buildRawContractCreateTxWithMeta(params: {
   dataHex: string;
   amountZhc?: number;
   feeZhc?: number;
+  maxFeeZhc?: number;
   serviceFeeAddress?: string;
   serviceFeeZhc?: number;
   gasContractZhc: number;
@@ -1285,10 +1390,7 @@ export function buildRawContractCreateTxWithMeta(params: {
   excludedOutpoints?: Iterable<string>;
 }): BuiltTransaction {
   validateZhcAddress(params.fromAddress);
-  const dataHex = params.dataHex.replace(/^0x/i, "").toLowerCase();
-  if (dataHex.length % 2 !== 0 || !/^[0-9a-f]*$/.test(dataHex)) {
-    throw new Error("Invalid contract bytecode hex.");
-  }
+  const dataHex = normalizeEvenHex(params.dataHex, "contract bytecode");
   if (!dataHex) throw new Error("Contract bytecode is required.");
 
   const contractOutputSat = zhcToSats(params.amountZhc ?? 0);
@@ -1299,6 +1401,7 @@ export function buildRawContractCreateTxWithMeta(params: {
     utxos: params.utxos,
     paymentSat: contractOutputSat + gas.gasSat + (serviceFee?.sat ?? 0n),
     feeSat: params.feeZhc === undefined ? undefined : zhcToSats(params.feeZhc),
+    maxFeeSat: maxFeeSatFromZhc(params.maxFeeZhc),
     outputBytes: [
       CONTRACT_OUTPUT_BYTES + Math.ceil(dataHex.length / 2),
       ...(serviceFee ? [P2PKH_OUTPUT_BYTES] : []),
