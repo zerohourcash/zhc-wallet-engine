@@ -11,6 +11,8 @@
 - Added transport-neutral contract dry-run and ZRC20 balance preflight.
 - Added transaction-error classification and a complete PWA/engine capability
   matrix.
+- Documented the mandatory validate, dry-run, sign, inspect,
+  `testmempoolaccept`, broadcast and confirmation sequence.
 
 ## 0.2.0 - 2026-08-24
 

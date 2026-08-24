@@ -135,6 +135,116 @@ const wallet = generateBip39ZhcWallet(24, {
 Use `deriveZhcWalletFromMnemonic()` when an application must restore either a
 supported BIP39 phrase or a legacy ZHLink 24-word phrase.
 
+## Correct Transaction Submission Sequence
+
+Every send must follow the same pipeline. `callcontract` and
+`testmempoolaccept` solve different problems and neither one may replace the
+other.
+
+1. **Freeze the request.** Read the selected network, sender, recipient,
+   amount, asset/contract and user-selected fee once. Disable the confirmation
+   button so the same request cannot be started twice.
+2. **Validate the intent.** Validate addresses, amount precision, token
+   decimals and the expected chain. Run `calculateSendPreflight()` to calculate
+   MAX and reserve the native network fee plus any explicitly displayed service
+   fee. A token balance never pays the native network fee.
+3. **Prepare and dry-run contract data.** For ZRC20, fetch `balanceOf` with
+   `fetchZrc20BalanceRaw()` and reject an insufficient token balance. Construct
+   the exact calldata. Before signing a contract call, run
+   `runZhcContractCallPreflight()` with the same contract, calldata, sender and
+   gas limit. Treat an exception, panic, false result when truth is required, or
+   unavailable mandatory dry-run as a stop condition.
+4. **Fetch spendable UTXO.** Load UTXO from the preferred source with fallback,
+   exclude outpoints already pending/reserved locally, remove immature staking
+   and coinbase outputs, and verify recent outpoints with
+   `filterSpendableZhcUtxosWithRpc()`. The RPC verification failure may fall
+   back to explorer data, but it does not permit skipping the mempool test.
+5. **Build and sign locally.** Use the appropriate `buildRaw*WithMeta()`
+   function. Set `maxFeeZhc` to the maximum fee accepted on the confirmation
+   screen. Private keys, mnemonic, PIN and wallet passwords must never be sent
+   to RPC, ZeroScan, a proxy or a relayer.
+6. **Verify the signed result.** Before broadcast, compare the final recipient,
+   amount, fee, change, contract and calldata against the frozen request. Show
+   the resulting fee and received amount to the user. Reserve every
+   `selectedOutpoint` so another send cannot reuse it.
+7. **Test the exact raw transaction.** Call
+   `rpc.testMempoolAccept(transaction.hex)`. Continue only when `allowed` is
+   exactly `true`. Show `reject-reason` to the user after classifying it with
+   `classifyTransactionError()`.
+8. **Broadcast once.** Submit the same, unchanged signed hex with
+   `rpc.sendRawTransaction()`. A ZeroScan broadcast endpoint may be used as a
+   fallback, but only receives the already signed transaction. Never rebuild or
+   sign silently between mempool test and broadcast.
+9. **Persist pending state immediately.** Save the txid, raw-transaction hash,
+   selected outpoints, account and timestamp; then invalidate balance, UTXO and
+   activity caches. Refresh through WebSocket when available and HTTPS polling
+   otherwise until the transaction is confirmed or definitively rejected.
+10. **Handle uncertain network errors safely.** A timeout after broadcast does
+    not mean failure. Search for the locally known txid and reconcile the
+    mempool/chain before releasing reserved UTXO or allowing a retry. After
+    confirmation, clear the reservation and refresh balances and activity from
+    authoritative data.
+
+A minimal native ZHC flow looks like this:
+
+```ts
+import {
+  buildRawZhcTxWithMeta,
+  filterSpendableZhcUtxosWithRpc,
+  ZhcRpcClient,
+  ZeroscanClient,
+} from "@zerohourcash/zhc-wallet-engine";
+
+const rpc = new ZhcRpcClient({
+  endpoints: [userRpc, "https://rpc.zeroscan.st"],
+});
+const zeroscan = new ZeroscanClient();
+
+const fetched = await zeroscan.getUtxos(fromAddress);
+const available = fetched.filter(
+  (utxo) => !reservedOutpoints.has(
+    `${utxo.transactionId}:${utxo.outputIndex}`.toLowerCase(),
+  ),
+);
+const spendable = await filterSpendableZhcUtxosWithRpc(
+  available,
+  (txid, vout, includeMempool) =>
+    rpc.getTxOut(txid, vout, includeMempool),
+);
+
+const transaction = buildRawZhcTxWithMeta({
+  wifOrHex: privateKeyWif,
+  fromAddress,
+  toAddress,
+  amountZhc,
+  utxos: spendable,
+  maxFeeZhc: confirmedMaximumFee,
+});
+
+// The application verifies transaction metadata and reserves these outpoints.
+for (const outpoint of transaction.selectedOutpoints) {
+  reservedOutpoints.add(outpoint.toLowerCase());
+}
+
+const mempool = await rpc.testMempoolAccept(transaction.hex);
+if (!mempool.allowed) {
+  for (const outpoint of transaction.selectedOutpoints) {
+    reservedOutpoints.delete(outpoint.toLowerCase());
+  }
+  throw new Error(
+    mempool["reject-reason"] || mempool.rejectReason || "Transaction rejected",
+  );
+}
+
+const txid = await rpc.sendRawTransaction(transaction.hex);
+// Persist txid/pending state, invalidate caches and begin confirmation polling.
+```
+
+For a contract or ZRC20 transfer, insert the balance check and `callcontract`
+dry-run at step 3, then perform steps 4–10 with the exact signed contract
+transaction. Dry-run proves contract execution; `testmempoolaccept` separately
+checks UTXO availability, scripts, fees and current mempool policy.
+
 ## wallet.dat Recovery
 
 ```ts
