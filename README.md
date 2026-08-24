@@ -9,6 +9,30 @@ This repository contains the reusable wallet core only. It does not include the
 PWA interface, branding, music, Easter eggs, application screens, production
 secrets, relayer private keys, or server-only business logic.
 
+## ZHCASH Functionality In Brief
+
+- **Wallets:** create and restore ZHC addresses from BIP39, multilingual seed
+  phrases, ZHLink, WIF, encrypted `wallet.dat`, legacy keyfiles and PWA backups;
+  validate addresses and sign ownership messages locally.
+- **Native ZHC:** obtain and verify UTXO, calculate MAX/fees, select mature
+  inputs, build and locally sign payments with change and an optional explicit
+  service-fee output.
+- **ZRC20 tokens:** read `balanceOf`, handle token decimals exactly, encode and
+  decode transfers, reserve ZHC for contract gas and build signed token
+  transactions.
+- **Smart contracts:** encode ABI calls, build call/deployment transactions,
+  support `OP_CALL`, `OP_CREATE` and gas-free `OP_SENDER`, and dry-run calls with
+  decoded exceptions and Solidity panic codes.
+- **UTXO maintenance:** filter spent, immature, pending or reserved outputs;
+  split, consolidate and reorganize fragmented UTXO; replace or quarantine a
+  failed input safely before rebuilding.
+- **Safe submission:** enforce dust and maximum-fee limits, inspect the signed
+  result, run `testmempoolaccept`, broadcast the unchanged raw transaction and
+  distinguish a definite rejection from an uncertain network timeout.
+- **Connectivity:** use ordered JSON-RPC and ZeroScan fallbacks or inject a
+  caller-provided HTTPS, local-node or P2P-proxy transport. Signing and wallet
+  secrets never leave the local application.
+
 ## Engine Capabilities
 
 ### Wallet creation, recovery and backup

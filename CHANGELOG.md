@@ -15,6 +15,7 @@
   `testmempoolaccept`, broadcast and confirmation sequence.
 - Documented rejection-specific UTXO replacement, quarantine and safe retry
   rules, including ambiguous broadcast outcomes.
+- Added a concise ZHCASH functionality summary to the main README.
 
 ## 0.2.0 - 2026-08-24
 
