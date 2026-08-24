@@ -13,6 +13,8 @@
   matrix.
 - Documented the mandatory validate, dry-run, sign, inspect,
   `testmempoolaccept`, broadcast and confirmation sequence.
+- Documented rejection-specific UTXO replacement, quarantine and safe retry
+  rules, including ambiguous broadcast outcomes.
 
 ## 0.2.0 - 2026-08-24
 

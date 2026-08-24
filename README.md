@@ -245,6 +245,49 @@ dry-run at step 3, then perform steps 4–10 with the exact signed contract
 transaction. Dry-run proves contract execution; `testmempoolaccept` separately
 checks UTXO availability, scripts, fees and current mempool policy.
 
+### Failure Recovery And Problematic UTXO
+
+Do not retry every failure by blindly broadcasting again. First decide whether
+the transaction was definitely rejected, definitely accepted, or has an
+unknown result.
+
+| Error or condition | Correct action |
+| --- | --- |
+| `missing-inputs`, spent input, or `gettxout` returns `null` | Refresh UTXO from RPC/explorer, remove the missing outpoint from the candidate set, rebuild and sign a new transaction, inspect it again, then rerun `testmempoolaccept`. |
+| Immature coinbase/coinstake | Exclude that outpoint until it has more than 500 confirmations. Select mature UTXO and rebuild. |
+| Mempool conflict or an input reserved by another local pending transaction | Keep the outpoint reserved for the known pending transaction. Select different unreserved UTXO only after checking that the earlier transaction exists. |
+| Too many inputs, transaction too large, or an excessive fee | Prefer fewer and larger UTXO. If necessary, offer a separate consolidation transaction; never hide its fee inside the requested payment. |
+| Fee below relay minimum | Recalculate the fee. Rebuild and resign only after the new fee is shown and accepted by the user. Rerun the mempool test. |
+| Dust output or dust change | Correct the amount/change policy or choose a better UTXO combination. Do not silently add dust change to a service fee. |
+| Contract exception, panic, false result, or insufficient token balance | Do not replace UTXO as the first response. Correct calldata, amount, allowance/state or gas limit and repeat `callcontract`; only then rebuild the transaction. |
+| Script verification, bad signature, wrong sender, or malformed transaction | Stop automatic retries. Treat this as a key/account mismatch or application bug; changing UTXO does not make an invalid signature safe. |
+| `already in mempool`, `already known`, or already confirmed | Treat the earlier transaction as the result, restore its pending record if necessary and monitor that txid. Do not build a replacement payment. |
+| RPC/HTTP timeout before broadcast started | No transaction was submitted. Release the temporary reservation, switch endpoint if available, refresh UTXO and restart preflight. |
+| Timeout, disconnect, or HTTP error during/after broadcast | Outcome is unknown. Keep all selected outpoints reserved, calculate/retain the local txid, and search RPC, mempool and explorers. Retry only the identical signed hex when the endpoint supports idempotent rebroadcast; never create a second payment until absence is established. |
+| Node policy differs between fallback endpoints | Prefer the node that will broadcast. Run the final `testmempoolaccept` and `sendrawtransaction` through that same endpoint when possible. A rejection from the broadcaster wins over an earlier successful simulation elsewhere. |
+
+Maintain an application-local UTXO state for every outpoint:
+
+- `available` — may participate in selection;
+- `reserved` — selected by an operation that has not reached a definite result;
+- `pending` — belongs to a known mempool transaction;
+- `quarantined` — rejected as spent, immature, malformed or temporarily
+  conflicting, with the reason and last check time;
+- `spent` — confirmed spent and never selected again.
+
+When a particular input is proven unusable, quarantine only that outpoint and
+try another UTXO. When the rejection does not identify an input, verify every
+selected outpoint with `gettxout(txid, vout, true)`: discard `null` results,
+keep valid results, rebuild once from the remaining/current UTXO set, and run
+the complete dry-run and mempool sequence again. Limit automatic rebuilding to
+a small bounded number of attempts (for example three); repeated rejection
+must be shown to the user instead of creating an infinite signing loop.
+
+Changing any input changes the transaction and its txid. Therefore every UTXO
+replacement requires a completely new local build, signature inspection and
+`testmempoolaccept`. Never send a raw transaction that differs from the one the
+user confirmed without displaying the changed fee, amount and outputs again.
+
 ## wallet.dat Recovery
 
 ```ts
