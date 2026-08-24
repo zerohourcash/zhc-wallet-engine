@@ -45,7 +45,7 @@ estimated transaction size.
 
 Current policy constants:
 
-- `ZHC_STANDARD_DUST_SAT = 10_000` satoshi (`0.0001 ZHC`).
+- `ZHC_STANDARD_DUST_SAT = 1_000_000` satoshi (`0.01 ZHC`).
 - `MIN_RECOMMENDED_FEE_SAT = 10_000_000` satoshi (`0.1 ZHC`).
 - `DEFAULT_FEE_RATE_SAT_PER_KB = 400_000` satoshi per kilobyte.
 
@@ -84,6 +84,12 @@ Embedding apps must keep keys encrypted and local.
 The engine does not intentionally log keys, include supplied key material in
 error messages, or keep private keys in module-level caches. The only module
 singleton is the lazy `ECPair` factory, which stores no user key.
+
+Fresh wallet generation uses WebCrypto and stops with an error if secure random
+bytes are unavailable or repeatedly invalid. Manual entropy is accepted only
+through an explicit option and requires at least 1024 characters. Applications
+must avoid logs, analytics, crash reports and remote APIs in every entropy,
+mnemonic and private-key flow.
 
 ### ABI and ZRC20 calldata mistakes
 

@@ -38,4 +38,44 @@ describe("ZhcRpcClient fallback", () => {
 
     await expect(client.call("badmethod")).rejects.toThrow(/All RPC endpoints failed/);
   });
+
+  it("provides typed UTXO, dry-run and broadcast helpers", async () => {
+    const methods: string[] = [];
+    const client = new ZhcRpcClient({
+      endpoints: ["https://rpc.example"],
+      fetchImpl: (async (_url, init) => {
+        const request = JSON.parse(String(init?.body)) as {
+          method: string;
+          params: unknown[];
+        };
+        methods.push(request.method);
+        const result =
+          request.method === "gettxout"
+            ? { confirmations: 12, coinbase: false }
+            : request.method === "testmempoolaccept"
+              ? [{ txid: "a".repeat(64), allowed: true }]
+              : "b".repeat(64);
+        return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }) as typeof fetch,
+    });
+
+    await expect(client.getTxOut("a".repeat(64), 0)).resolves.toMatchObject({
+      confirmations: 12,
+      coinbase: false,
+    });
+    await expect(client.testMempoolAccept("00")).resolves.toMatchObject({
+      allowed: true,
+    });
+    await expect(client.sendRawTransaction("00")).resolves.toBe(
+      "b".repeat(64),
+    );
+    expect(methods).toEqual([
+      "gettxout",
+      "testmempoolaccept",
+      "sendrawtransaction",
+    ]);
+  });
 });

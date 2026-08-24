@@ -9,3 +9,6 @@ export * from "./zeroscan.js";
 export * from "./evmGasSettings.js";
 export * from "./utxoReorgSettings.js";
 export * from "./utxoSpendability.js";
+export * from "./secureEntropy.js";
+export * from "./manualEntropy.js";
+export * from "./secureRandom.js";

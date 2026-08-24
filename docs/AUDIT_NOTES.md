@@ -36,8 +36,19 @@ These functions are pure helpers or network readers:
 - `validateZhcAddress`
 - `generateBip39ZhcWallet`
 - `deriveBip39ZhcWallet`
+- `generateZhcWallet24`
+- `deriveZhcWalletFromMnemonic`
+- `deriveZhcWalletFromLegacyMnemonic`
+- `filterSpendableZhcUtxosWithRpc`
 - `ZhcRpcClient.call`
 - `ZeroscanClient.getUtxos`
+
+Wallet-generation functions create or derive secret material but do not sign a
+transaction. Their return values must be handled with the same care as a private
+key. Fresh generation uses WebCrypto and fails closed when secure randomness is
+unavailable. Manual entropy is deterministic and requires at least 1024 input
+characters; it is an application-assisted recovery feature, not a substitute
+for collecting unpredictable input.
 
 ## Broadcast Functions
 
@@ -58,12 +69,16 @@ include supplied secret strings in thrown error messages. It keeps only a lazy
 ## Fee, Dust and UTXO Safety Notes
 
 - Native ZHC outputs below `ZHC_STANDARD_DUST_SAT` are rejected before signing.
+- The current node-standard dust threshold is `0.01 ZHC`; an output exactly at
+  the threshold is valid.
 - Fee is calculated as the maximum of the recommended floor, explicit user fee
   and byte-size estimate.
 - `maxFeeZhc` can be supplied to transaction builders to reject excessive fees
   from highly fragmented UTXO sets.
 - Unknown script types, malformed outpoints and immature coinbase/coinstake-like
   UTXO are filtered before signing.
+- Applications can confirm recent explorer outpoints with
+  `filterSpendableZhcUtxosWithRpc` before selecting inputs.
 
 Applications should still run `testmempoolaccept` or an equivalent preflight
 when an RPC endpoint is available.
@@ -76,6 +91,8 @@ when an RPC endpoint is available.
   silently.
 - `decodeZrc20TransferData` verifies the `transfer(address,uint256)` selector,
   recipient word, amount word and absence of unexpected tail data.
+- Contract call/create builders use explicit node-compatible pushdata and put
+  the contract output first, matching the current ZHC Wallet transaction flow.
 
 For high-value transactions, decode calldata with an independent implementation
 before signing.

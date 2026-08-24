@@ -17,6 +17,12 @@ function boolish(value: unknown): boolean {
   return false;
 }
 
+export type ZhcGetTxOut = (
+  txid: string,
+  outputIndex: number,
+  includeMempool: boolean,
+) => Promise<unknown>;
+
 export function isCoinbaseLikeUtxo(utxo: UtxoEntry): boolean {
   const row = utxo as UtxoEntry & Record<string, unknown>;
   if (
@@ -47,4 +53,44 @@ export function isImmatureCoinbaseLikeUtxo(utxo: UtxoEntry): boolean {
 
 export function filterSpendableZhcUtxos(utxos: UtxoEntry[]): UtxoEntry[] {
   return utxos.filter((utxo) => !isImmatureCoinbaseLikeUtxo(utxo));
+}
+
+export async function filterSpendableZhcUtxosWithRpc(
+  utxos: UtxoEntry[],
+  getTxOut: ZhcGetTxOut,
+): Promise<UtxoEntry[]> {
+  const spendable: UtxoEntry[] = [];
+
+  for (const utxo of utxos) {
+    if (isImmatureCoinbaseLikeUtxo(utxo)) continue;
+
+    const txid = String(utxo.transactionId ?? "").trim();
+    const outputIndex = Number(utxo.outputIndex);
+    const confirmations = Number(utxo.confirmations ?? 0);
+    if (
+      confirmations <= ZHC_COINBASE_MATURITY_CONFIRMATIONS &&
+      /^[0-9a-f]{64}$/iu.test(txid) &&
+      Number.isInteger(outputIndex) &&
+      outputIndex >= 0
+    ) {
+      try {
+        const result = await getTxOut(txid, outputIndex, true);
+        if (result == null) continue;
+        const rpcUtxo = result as Record<string, unknown>;
+        if (
+          boolish(rpcUtxo.coinbase) &&
+          confirmations <= ZHC_COINBASE_MATURITY_CONFIRMATIONS
+        ) {
+          continue;
+        }
+      } catch {
+        // Preserve offline/fallback behavior. A caller should still run
+        // testmempoolaccept before broadcast when an RPC endpoint is available.
+      }
+    }
+
+    spendable.push(utxo);
+  }
+
+  return spendable;
 }

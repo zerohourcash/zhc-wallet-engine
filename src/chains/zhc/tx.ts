@@ -29,9 +29,8 @@ function getECPair() {
 
 export const MIN_RECOMMENDED_FEE_SAT = 10_000_000n; // 0.1 ZHC
 export const DEFAULT_FEE_RATE_SAT_PER_KB = 400_000n;
-export const ZHC_STANDARD_DUST_SAT = 10_000n;
+export const ZHC_STANDARD_DUST_SAT = 1_000_000n; // 0.01 ZHC node policy
 const DUST_CHANGE_SAT = ZHC_STANDARD_DUST_SAT;
-const MIN_CONTRACT_OUTPUT_SAT = DUST_CHANGE_SAT;
 const UINT256_MAX = (1n << 256n) - 1n;
 const P2PKH_INPUT_BYTES = 148;
 const P2PK_INPUT_BYTES = 114;
@@ -42,6 +41,7 @@ const MAX_BNB_COINS = 48;
 const MAX_BNB_TRIES = 100_000;
 const KNAPSACK_PASSES = 1_000;
 const OP_SENDER = 0xc4;
+const OP_CREATE = 0xc1;
 const OP_CALL = 0xc2;
 
 type SpendableScriptType = "p2pkh" | "p2pk";
@@ -494,16 +494,14 @@ export function buildTokenTransferScript(params: {
   const contractAddressHex = normalizeContractAddressHex(
     params.contractAddressHex,
   );
-  const dataBytes = Buffer.from(dataHex, "hex");
-  const addrBytes = Buffer.from(contractAddressHex, "hex");
-  return Buffer.from(bitcoin.script.compile([
-    Buffer.from(bitcoin.script.number.encode(4)),
-    Buffer.from(bitcoin.script.number.encode(params.gasLimit)),
-    Buffer.from(bitcoin.script.number.encode(params.gasPrice)),
-    dataBytes,
-    addrBytes,
-    194,
-  ]));
+  return Buffer.concat([
+    pushData(Buffer.from(bitcoin.script.number.encode(4))),
+    pushData(Buffer.from(bitcoin.script.number.encode(params.gasLimit))),
+    pushData(Buffer.from(bitcoin.script.number.encode(params.gasPrice))),
+    pushData(Buffer.from(dataHex, "hex")),
+    pushData(Buffer.from(contractAddressHex, "hex")),
+    Buffer.from([OP_CALL]),
+  ]);
 }
 
 export function buildContractCreateScript(params: {
@@ -511,14 +509,21 @@ export function buildContractCreateScript(params: {
   gasPrice: number;
   dataHex: string;
 }): Buffer {
-  const dataBytes = Buffer.from(params.dataHex, "hex");
-  return Buffer.from(bitcoin.script.compile([
-    Buffer.from(bitcoin.script.number.encode(4)),
-    Buffer.from(bitcoin.script.number.encode(params.gasLimit)),
-    Buffer.from(bitcoin.script.number.encode(params.gasPrice)),
-    dataBytes,
-    193,
-  ]));
+  if (!Number.isInteger(params.gasLimit) || params.gasLimit <= 0) {
+    throw new Error("Gas limit must be a positive integer.");
+  }
+  if (!Number.isInteger(params.gasPrice) || params.gasPrice <= 0) {
+    throw new Error("Gas price must be a positive integer.");
+  }
+  const dataHex = normalizeEvenHex(params.dataHex, "contract bytecode");
+  if (!dataHex) throw new Error("Contract bytecode is required.");
+  return Buffer.concat([
+    pushData(Buffer.from(bitcoin.script.number.encode(4))),
+    pushData(Buffer.from(bitcoin.script.number.encode(params.gasLimit))),
+    pushData(Buffer.from(bitcoin.script.number.encode(params.gasPrice))),
+    pushData(Buffer.from(dataHex, "hex")),
+    Buffer.from([OP_CREATE]),
+  ]);
 }
 
 function buildTransferDataHex(toAddress: string, tokenUnits: bigint): string {
@@ -769,7 +774,7 @@ function serviceFeeOutput(params: {
   if (!address || !Number.isFinite(amount) || amount <= 0) return null;
   validateZhcAddress(address);
   const sat = zhcToSats(amount);
-  if (sat <= DUST_CHANGE_SAT) {
+  if (sat < DUST_CHANGE_SAT) {
     throw new Error("Service fee output is below dust.");
   }
   return { address, sat };
@@ -875,7 +880,7 @@ export function buildRawZhcTxWithMeta(params: {
 
   const amountSat = zhcToSats(params.amountZhc);
   if (amountSat <= 0n) throw new Error("Amount must be greater than zero.");
-  if (amountSat <= DUST_CHANGE_SAT) {
+  if (amountSat < DUST_CHANGE_SAT) {
     throw new Error("Amount is below the minimum standard ZHC output size.");
   }
   const serviceFee = serviceFeeOutput(params);
@@ -965,7 +970,7 @@ export function buildRawZhcUtxoReorgTxWithMeta(params: {
   const feeSat = feeForBytes(estimatedBytes, requestedFeeSat);
   assertFeeWithinLimit(feeSat, maxFeeSatFromZhc(params.maxFeeZhc));
   const outputSat = inputTotalSat - feeSat - (serviceFee?.sat ?? 0n);
-  if (outputSat <= DUST_CHANGE_SAT) {
+  if (outputSat < DUST_CHANGE_SAT) {
     throw new Error("Selected UTXO total does not cover the recommended fee.");
   }
 
@@ -1038,7 +1043,7 @@ export function buildRawZhcUtxoSplitTxWithMeta(params: {
   const baseOutputSat = outputTotalSat / BigInt(outputCount);
   const remainderSat = outputTotalSat % BigInt(outputCount);
 
-  if (baseOutputSat <= DUST_CHANGE_SAT) {
+  if (baseOutputSat < DUST_CHANGE_SAT) {
     throw new Error(
       "Selected UTXO is too small to split into this many spendable outputs.",
     );
@@ -1088,7 +1093,7 @@ export function buildRawZhcFixedOutputsTxWithMeta(params: {
     throw new Error("Output count must be from 1 to 100.");
   }
   const outputSat = zhcToSats(params.outputAmountZhc);
-  if (outputSat <= DUST_CHANGE_SAT) {
+  if (outputSat < DUST_CHANGE_SAT) {
     throw new Error("Output amount is too small.");
   }
   const serviceFee = serviceFeeOutput(params);
@@ -1160,7 +1165,7 @@ export function buildRawConsolidateAllStakeUtxosTx(params: {
   assertFeeWithinLimit(feeSat, maxFeeSatFromZhc(params.maxFeeZhc));
   const inputTotalSat = selected.reduce((sum, utxo) => sum + utxo.valueSat, 0n);
   const outSat = inputTotalSat - feeSat;
-  if (outSat <= DUST_CHANGE_SAT) {
+  if (outSat < DUST_CHANGE_SAT) {
     throw new Error("Stake UTXO total does not cover the recommended fee.");
   }
 
@@ -1334,13 +1339,13 @@ export function buildRawContractCallTxWithMeta(params: {
   const keyPair = parsePrivateKey(params.wifOrHex);
   const tx = newZhcTransaction();
   addInputs(tx, selection.selected);
+  addScriptOutput(tx, scriptPubKey, contractOutputSat);
   if (serviceFee) {
     addAddressOutput(tx, serviceFee.address, serviceFee.sat);
   }
   if (selection.changeSat > 0n) {
     addAddressOutput(tx, params.fromAddress, selection.changeSat);
   }
-  addScriptOutput(tx, scriptPubKey, contractOutputSat);
   signInputs(tx, selection.selected, keyPair);
   return {
     hex: tx.toHex(),
@@ -1418,13 +1423,13 @@ export function buildRawContractCreateTxWithMeta(params: {
   const keyPair = parsePrivateKey(params.wifOrHex);
   const tx = newZhcTransaction();
   addInputs(tx, selection.selected);
+  addScriptOutput(tx, scriptPubKey, contractOutputSat);
   if (serviceFee) {
     addAddressOutput(tx, serviceFee.address, serviceFee.sat);
   }
   if (selection.changeSat > 0n) {
     addAddressOutput(tx, params.fromAddress, selection.changeSat);
   }
-  addScriptOutput(tx, scriptPubKey, contractOutputSat);
   signInputs(tx, selection.selected, keyPair);
   return {
     hex: tx.toHex(),

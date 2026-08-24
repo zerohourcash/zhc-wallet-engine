@@ -6,11 +6,13 @@
 
 - `chains/zhc/network` - ZHC network constants for bitcoinjs-compatible address and WIF
   handling.
-- `chains/zhc/mnemonic` - BIP39-only ZHC derivation.
+- `chains/zhc/mnemonic` - BIP39 and legacy ZHLink generation/restore.
+- `chains/zhc/secureEntropy`, `manualEntropy`, `secureRandom` - fail-closed
+  entropy and private-key generation.
 - `chains/zhc/tx` - raw transaction builder for ZHC, ZRC20 transfers, contract calls and
   contract creation.
-- `chains/zhc/utxoSpendability` - filters immature coinbase/coinstake-like outputs before
-  signing.
+- `chains/zhc/utxoSpendability` - filters immature coinbase/coinstake-like outputs
+  and optionally verifies recent outpoints through caller-supplied RPC.
 - `chains/zhc/rpc` - JSON-RPC fallback client.
 - `chains/zhc/zeroscan` - explorer API fallback client.
 - `chains/types` - chain adapter interfaces.

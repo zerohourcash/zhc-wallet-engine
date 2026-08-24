@@ -10,6 +10,23 @@ export interface ZhcRpcClientOptions {
   fetchImpl?: typeof fetch;
 }
 
+export interface ZhcRpcTxOut {
+  bestblock?: string;
+  confirmations?: number;
+  value?: number;
+  coinbase?: boolean;
+  scriptPubKey?: Record<string, unknown>;
+}
+
+export interface ZhcMempoolAcceptResult {
+  txid?: string;
+  allowed: boolean;
+  "reject-reason"?: string;
+  rejectReason?: string;
+  vsize?: number;
+  fees?: Record<string, unknown>;
+}
+
 export class ZhcRpcError extends Error {
   constructor(
     message: string,
@@ -35,7 +52,9 @@ export class ZhcRpcClient {
     this.endpoints = (options.endpoints ?? ["https://rpc.zeroscan.st"]).map(
       normalizeEndpoint,
     );
-    if (this.endpoints.length === 0) throw new Error("At least one RPC endpoint is required.");
+    if (this.endpoints.length === 0) {
+      throw new Error("At least one RPC endpoint is required.");
+    }
     this.timeoutMs = options.timeoutMs ?? 20_000;
     this.fetchImpl = options.fetchImpl ?? fetch;
   }
@@ -55,6 +74,40 @@ export class ZhcRpcClient {
       method,
       errors,
     );
+  }
+
+  async getTxOut(
+    txid: string,
+    outputIndex: number,
+    includeMempool = true,
+  ): Promise<ZhcRpcTxOut | null> {
+    return this.call<ZhcRpcTxOut | null>("gettxout", [
+      txid,
+      outputIndex,
+      includeMempool,
+    ]);
+  }
+
+  async testMempoolAccept(
+    rawTransactionHex: string,
+  ): Promise<ZhcMempoolAcceptResult> {
+    const results = await this.call<ZhcMempoolAcceptResult[]>(
+      "testmempoolaccept",
+      [[rawTransactionHex]],
+    );
+    if (!Array.isArray(results) || !results[0]) {
+      throw new ZhcRpcError(
+        "RPC testmempoolaccept returned an invalid result.",
+        undefined,
+        "testmempoolaccept",
+        results,
+      );
+    }
+    return results[0];
+  }
+
+  async sendRawTransaction(rawTransactionHex: string): Promise<string> {
+    return this.call<string>("sendrawtransaction", [rawTransactionHex]);
   }
 
   private async callEndpoint<T>(
@@ -91,7 +144,11 @@ export class ZhcRpcClient {
       try {
         payload = JSON.parse(text);
       } catch {
-        throw new ZhcRpcError(`RPC returned non-JSON response: ${text.slice(0, 200)}`, endpoint.url, method);
+        throw new ZhcRpcError(
+          `RPC returned non-JSON response: ${text.slice(0, 200)}`,
+          endpoint.url,
+          method,
+        );
       }
       if (!response.ok || payload.error) {
         throw new ZhcRpcError(
