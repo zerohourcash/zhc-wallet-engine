@@ -6,6 +6,7 @@ the application that supplies private keys, UTXO and broadcast endpoints.
 ## Assets
 
 - ZHC private keys and BIP39 mnemonics.
+- `wallet.dat`, legacy keyfile and PWA backup passwords and plaintext rows.
 - Raw transaction signing flow.
 - UTXO selection and fee logic.
 - Contract call data and ZRC20 transfer data.
@@ -18,6 +19,8 @@ the application that supplies private keys, UTXO and broadcast endpoints.
 - Avoiding immature coinbase/coinstake-like UTXO.
 - Avoiding dust-level standard outputs.
 - RPC/ZeroScan endpoint fallback without exposing keys.
+- Local parsing/decryption of supported wallet recovery formats.
+- Authentication of PWA encrypted backup ciphertext before decryption.
 
 ## Out of Scope
 
@@ -90,6 +93,26 @@ bytes are unavailable or repeatedly invalid. Manual entropy is accepted only
 through an explicit option and requires at least 1024 characters. Applications
 must avoid logs, analytics, crash reports and remote APIs in every entropy,
 mnemonic and private-key flow.
+
+### Malicious wallet or backup files
+
+Imported files are attacker-controlled binary/text input. The engine bounds
+`wallet.dat` size, individual scanned records, password length and Core KDF
+iterations. Backup JSON size and row count are also bounded. Compatible
+`wallet.dat` recovery requires encrypted master/key records and issued receive
+metadata, then verifies every decrypted private key against its stored public
+key before returning WIF.
+
+The Berkeley DB recovery path is a compatibility scanner, not a general BDB
+database implementation. Unsupported layouts fail closed. Applications should
+parse files in a worker when possible so large-but-valid inputs cannot block UI.
+
+PWA backup v1 uses PBKDF2-SHA256 with 10,000 iterations for compatibility with
+existing backups. This is not a strong modern password-hardening cost. Users
+must choose a high-entropy backup password and applications should migrate to a
+new version with a memory-hard KDF before treating exported files as long-term
+cold storage. HMAC authentication detects wrong passwords and modified
+ciphertext before AES decryption.
 
 ### ABI and ZRC20 calldata mistakes
 

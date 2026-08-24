@@ -1,7 +1,7 @@
 {
   "name": "@zerohourcash/zhc-wallet-engine",
-  "version": "0.2.0",
-  "description": "Frontend-free TypeScript engine for ZHC Wallet: secure keys, BIP39/ZHLink restore, raw transactions, ZRC20, RPC and ZeroScan.",
+  "version": "0.3.0",
+  "description": "Frontend-free ZHC Wallet core: secure recovery, wallet.dat/backups, signing, raw transactions, dry-run, RPC and ZeroScan.",
   "type": "module",
   "license": "MIT",
   "repository": {

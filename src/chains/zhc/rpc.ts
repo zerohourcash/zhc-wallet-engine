@@ -10,6 +10,10 @@ export interface ZhcRpcClientOptions {
   fetchImpl?: typeof fetch;
 }
 
+export interface ZhcRpcCaller {
+  call<T = unknown>(method: string, params?: unknown[]): Promise<T>;
+}
+
 export interface ZhcRpcTxOut {
   bestblock?: string;
   confirmations?: number;

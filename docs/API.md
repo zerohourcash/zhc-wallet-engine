@@ -9,6 +9,15 @@ import {
   generateBip39ZhcWallet,
   deriveBip39ZhcWallet,
   deriveZhcWalletFromMnemonic,
+  recoverIssuedZhcWalletDat,
+  recoverLegacyZhcWebWallet,
+  buildWalletBackup,
+  encryptWalletBackup,
+  parseWalletBackup,
+  signZhcMessage,
+  verifyZhcMessageSignature,
+  calculateSendPreflight,
+  runZhcContractCallPreflight,
   buildRawZhcTxWithMeta,
   buildRawZrc20TxWithMeta,
   filterSpendableZhcUtxosWithRpc,
@@ -49,6 +58,50 @@ Italian, Portuguese, Czech, Korean, Japanese or Simplified Chinese.
 - `zhlinkMnemonicFromPrivateKeyHex(hex)` and
   `privateKeyHexFromZhlinkMnemonic(mnemonic)` provide the reversible legacy
   representation used by existing ZHC Wallet accounts.
+
+## Wallet Recovery And Backup
+
+### `recoverIssuedZhcWalletDat(file, password)`
+
+Locally scans an encrypted ZHCASH Core/Qt `wallet.dat`, decrypts compatible
+`mkey`/`ckey` records and returns issued receive addresses with WIF, public key,
+label, purpose, order and optional HD path.
+
+The input can be `ArrayBuffer` or `Uint8Array`. Supported encrypted master keys
+use derivation method `0`. The function intentionally rejects wallets without
+`purpose=receive` metadata instead of importing the entire unused keypool.
+
+### `recoverLegacyZhcWebWallet(rawFileText, password)`
+
+Restores a legacy ZHC Web Wallet/Qtum keyfile envelope with `version: "0.1"`.
+Returns a validated ZHC address, WIF and public key.
+
+### PWA-compatible backups
+
+- `buildWalletBackup(walletRows, exportedAt?)`
+- `encryptWalletBackup(backup, password, options?)`
+- `decryptWalletBackup(encryptedBackup, password)`
+- `parseWalletBackup(text, password?)`
+- `walletBackupFileName(encrypted, brand?, now?)`
+
+Encrypted backup version 1 uses PBKDF2-SHA256, AES-CBC and HMAC-SHA256 in the
+authenticated `ZHWalletPrivateKeyCipher-v4` format used by the PWA. The package
+does not save parsed rows; the application must encrypt its own local storage.
+
+Low-level compatibility helpers are also exported:
+
+- `encryptZhcWalletSecret(secret, password, options?)`
+- `decryptZhcWalletSecret(data, iv, salt, password)`
+
+## Message Signing
+
+- `createZhcMessageChallenge(params)` creates the current PWA ownership
+  challenge text.
+- `zhcMessageHash(message)` applies the ZHC signed-message prefix and SHA256d.
+- `signZhcMessage(privateKey, message)` returns address, public key and P1363
+  signature.
+- `verifyZhcMessageSignature(signed, message)` checks the signature and that the
+  public key derives the claimed address.
 
 ## Raw ZHC Transactions
 
@@ -139,6 +192,44 @@ Additionally checks recent outpoints through a caller-supplied `gettxout`
 function. Known spent or immature outputs are removed. RPC failure does not
 discard otherwise usable explorer data, preserving offline/fallback operation;
 the application should still run mempool preflight before broadcast.
+
+## Send And Contract Preflight
+
+### `calculateSendPreflight(input)`
+
+Calculates fee reserve, maximum sendable amount, insufficient native gas and
+pending-confirmation limitations using the same network reserve values as the
+PWA. It performs display/workflow checks; a chain-specific transaction builder
+must still estimate the actual fee.
+
+### `runZhcContractCallPreflight(params, rpc?)`
+
+Validates contract/calldata hex and runs `callcontract` through a supplied
+`ZhcRpcCaller` or the default fallback client. It parses exception messages,
+gas usage and Solidity panic codes. `expectTruthyOutput` rejects an exact zero
+ABI word.
+
+Pure helpers:
+
+- `summarizeZhcContractPreflight(raw)`
+- `requireTruthyContractOutput(result)`
+
+### ZRC20 balance preflight
+
+- `fetchZrc20BalanceRaw(params, rpc?)`
+- `getZrc20InsufficientBalanceMessage(params, rpc?)`
+- `parseRpcUint256Output(result)`
+- `formatTokenUnits(raw, decimals, symbol)`
+
+### Transaction error classification
+
+- `transactionErrorMessage(error, fallback?)`
+- `classifyTransactionError(error, fallback?)`
+- `isUserTransactionError(error)`
+
+Classification separates user input/funds, temporary network failure and
+unexpected internal failure so an application can choose the correct retry and
+presentation behavior.
 
 ## RPC
 

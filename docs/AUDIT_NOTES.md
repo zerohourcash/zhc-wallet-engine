@@ -9,6 +9,7 @@ storage or user input:
 
 - `keyPairFromSecret(secret)`
 - `signGasFreeSenderSighash(wifOrHex, sighashHex)`
+- `signZhcMessage(privateKey, message)`
 - `buildRawZhcTxWithMeta(params)`
 - `buildRawZhcUtxoReorgTxWithMeta(params)`
 - `buildRawZhcUtxoSplitTxWithMeta(params)`
@@ -39,6 +40,10 @@ These functions are pure helpers or network readers:
 - `generateZhcWallet24`
 - `deriveZhcWalletFromMnemonic`
 - `deriveZhcWalletFromLegacyMnemonic`
+- `verifyZhcMessageSignature`
+- `calculateSendPreflight`
+- `runZhcContractCallPreflight`
+- `fetchZrc20BalanceRaw`
 - `filterSpendableZhcUtxosWithRpc`
 - `ZhcRpcClient.call`
 - `ZeroscanClient.getUtxos`
@@ -50,17 +55,37 @@ unavailable. Manual entropy is deterministic and requires at least 1024 input
 characters; it is an application-assisted recovery feature, not a substitute
 for collecting unpredictable input.
 
+## Functions That Return Or Transform Secrets
+
+These functions do not sign a transaction, but their inputs or outputs contain
+wallet secrets:
+
+- `recoverIssuedZhcWalletDat(file, password)`
+- `recoverLegacyZhcWebWallet(fileText, password)`
+- `buildWalletBackup(walletRows)`
+- `encryptWalletBackup(backup, password)`
+- `decryptWalletBackup(backup, password)`
+- `parseWalletBackup(text, password?)`
+- `encryptZhcWalletSecret(secret, password)`
+- `decryptZhcWalletSecret(data, iv, salt, password)`
+
+Call them only in a trusted local process. Do not send wallet files, passwords,
+decrypted rows or returned WIF values to analytics, RPC, explorer or crash-log
+services.
+
 ## Broadcast Functions
 
 - `ZeroscanClient.broadcastRawTransaction(rawtx)`
+- `ZhcRpcClient.sendRawTransaction(rawtx)`
 
 Broadcast functions never need a private key if raw transaction hex is already
 signed.
 
 ## Private Key Storage
 
-This package does not store private keys or seed phrases. Storage, encryption,
-PIN handling and backup UX belong to the embedding application.
+This package does not store private keys or seed phrases. It implements the
+PWA-compatible encrypted backup format, but persistence, PIN/session handling
+and backup UX belong to the embedding application.
 
 The package does not intentionally log key material, cache user private keys, or
 include supplied secret strings in thrown error messages. It keeps only a lazy

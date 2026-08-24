@@ -44,6 +44,12 @@ src/chains/ton      # typed placeholder
 The placeholders intentionally throw `ChainAdapterNotImplementedError`. This is
 safer than exposing incomplete transaction logic.
 
+The package exports the PWA `WalletChainId` identifiers and native-fee reserve
+values for send/MAX preflight. Those policy values are not signing adapters.
+The production PWA currently lazy-loads its tested Bitcoin, Qtum, EVM, TRON,
+Solana, TON and Erachain implementations; they must be extracted with their own
+fixtures and live-network test matrices before the placeholders can be removed.
+
 ## Rule
 
 The default bundle should stay light. Heavy chain adapters should be optional

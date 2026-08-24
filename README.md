@@ -9,7 +9,9 @@ This repository contains the reusable wallet core only. It does not include the
 PWA interface, branding, music, Easter eggs, application screens, production
 secrets, relayer private keys, or server-only business logic.
 
-## What Is Included
+## Engine Capabilities
+
+### Wallet creation, recovery and backup
 
 - ZHC network constants.
 - ZHC private key / WIF helpers.
@@ -17,23 +19,65 @@ secrets, relayer private keys, or server-only business logic.
 - Current and legacy 24-word ZHLink wallet generation and restore.
 - Optional deterministic manual entropy compatible with the current ZHC Wallet.
 - ZHC address validation.
+- Local recovery of encrypted ZHCASH Core/Qt `wallet.dat` issued receive keys.
+- Local recovery of legacy ZHC Web Wallet/Qtum keyfiles (`version: 0.1`).
+- Plain and authenticated encrypted PWA backup creation and restore.
+
+### Transaction construction
+
 - Raw ZHC transaction builder.
-- UTXO selection, split and consolidation helpers.
+- UTXO selection, split, fixed-output and consolidation helpers.
 - Dust, fee and optional `maxFeeZhc` guards for fragmented UTXO sets.
 - ZRC20 transfer transaction builder.
-- ABI helpers for contract calls.
+- ABI helpers and raw contract call/deployment builders.
+- Node-compatible `OP_CALL`, `OP_CREATE` and gas-free `OP_SENDER` scripts.
 - ZRC20 calldata decoder for independent UI/preflight checks.
 - Gas-free sender signature helper.
+
+### Preflight and transaction safety
+
+- MAX/send calculation with native gas and service-fee reserves for every PWA
+  network identifier.
+- Immature stake/coinbase filtering and optional `gettxout` verification.
+- `callcontract` dry-run parsing, Solidity panic decoding and optional truthy
+  output enforcement.
+- ZRC20 on-chain `balanceOf` preflight and exact unit formatting.
+- User/network/internal transaction-error classification.
+- ZHC ownership-message challenge signing and verification.
+
+### Network access
+
 - JSON-RPC client with endpoint fallback and typed UTXO, preflight and broadcast
   helpers.
 - ZeroScan client with endpoint fallback.
-- Multichain adapter layout:
-  - `src/chains/zhc`
-  - `src/chains/bitcoin`
-  - `src/chains/qtum`
-  - `src/chains/evm`
-  - `src/chains/tron`
-  - `src/chains/ton`
+- Caller-injected RPC interfaces for applications with custom HTTPS, local-node
+  or P2P proxy transports.
+
+## PWA Wallet Feature Catalogue
+
+The production PWA uses this portable ZHC core together with application and
+server layers. Its complete product surface includes:
+
+- encrypted local multi-account storage, PIN unlock and wallet backup/import;
+- ZHC, USDZ/ZRC20, contract calls, contract deployment, UTXO reorganization,
+  dry-run and mempool preflight;
+- Bitcoin, Qtum, Ethereum, Polygon, BNB Chain, opBNB, TRON, Solana, TON,
+  Erachain and user-defined EVM accounts, including configured testnets;
+- native assets, fungible tokens, NFTs, activity and explorer links;
+- Locked Growth DEX, swaps, locks, DeFi/farming/staking and contract tools;
+- gas-free USDZ, gifts, airdrops, offline/gift cheques and payment routes;
+- wallet chat, signed wallet proofs, dApp actions/browser and WalletConnect-like
+  local signing flows;
+- WebSocket realtime updates with HTTPS API/RPC fallback and optional
+  `zhp2pproxy`/WebRTC recovery paths;
+- installable offline PWA/Android shell, lazy chain SDK loading, on-demand game
+  caching, music, notifications and branded wallet shells.
+
+UI, IndexedDB, service worker, realtime sockets, DEX product rules, games,
+music, server relayers and private service configuration remain in the PWA.
+They are documented here so library users can see the complete system boundary;
+they are not falsely exposed as frontend-free engine functions. See the detailed
+[`PWA capability matrix`](docs/PWA_CAPABILITIES.md).
 
 ## Build And Install
 
@@ -43,7 +87,7 @@ cd zhc-wallet-engine
 npm ci
 npm run check
 npm pack
-npm install /path/to/zerohourcash-zhc-wallet-engine-0.2.0.tgz
+npm install /path/to/zerohourcash-zhc-wallet-engine-0.3.0.tgz
 ```
 
 Run the final `npm install` command in the consuming project. The package is
@@ -91,6 +135,26 @@ const wallet = generateBip39ZhcWallet(24, {
 Use `deriveZhcWalletFromMnemonic()` when an application must restore either a
 supported BIP39 phrase or a legacy ZHLink 24-word phrase.
 
+## wallet.dat Recovery
+
+```ts
+import { recoverIssuedZhcWalletDat } from "@zerohourcash/zhc-wallet-engine";
+
+const result = await recoverIssuedZhcWalletDat(
+  await selectedFile.arrayBuffer(),
+  password,
+);
+
+for (const wallet of result.issued) {
+  // Encrypt wallet.privateKeyWif in application-local storage before saving it.
+  console.log(wallet.address, wallet.label);
+}
+```
+
+Recovery runs locally. It currently supports encrypted Core-style records using
+derivation method `0` and imports only addresses explicitly marked as issued
+`receive` addresses. It does not upload the file or password.
+
 ## ZRC20 Transfer
 
 ```ts
@@ -135,6 +199,8 @@ The non-ZHC adapters are exported as typed placeholders and intentionally throw
 - [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md) - threat model and app checks.
 - [`docs/AUDIT_NOTES.md`](docs/AUDIT_NOTES.md) - signing vs non-signing functions.
 - [`docs/MULTICHAIN.md`](docs/MULTICHAIN.md) - adapter plan.
+- [`docs/PWA_CAPABILITIES.md`](docs/PWA_CAPABILITIES.md) - full PWA/engine
+  capability and ownership matrix.
 
 ## Examples
 
@@ -168,15 +234,15 @@ does not intentionally log or echo private key material in errors. Applications
 should still decode raw transactions/calldata and run mempool preflight before
 broadcast.
 
-## Version 0.2.0
+## Version 0.3.0
 
-This release aligns the reusable ZHC core with the current ZHC Wallet engine:
+This release exposes the portable recovery and safety capabilities used by the
+current PWA:
 
-- node-standard `0.01 ZHC` dust policy;
-- node-compatible contract script pushdata and contract-first output ordering;
-- secure WebCrypto entropy with fail-closed behavior;
-- BIP39 restore in nine supported wordlists and legacy ZHLink compatibility;
-- optional RPC verification of explorer UTXO;
-- typed `gettxout`, `testmempoolaccept` and `sendrawtransaction` helpers.
+- encrypted `wallet.dat`, legacy Web Wallet and PWA backup recovery;
+- authenticated local secret encryption compatible with PWA backup v1;
+- message signing/verification and send/MAX preflight;
+- contract dry-run and ZRC20 balance preflight;
+- transaction error classification and expanded public documentation.
 
 See [`CHANGELOG.md`](CHANGELOG.md) for release details.

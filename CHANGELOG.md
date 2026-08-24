@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.0 - 2026-08-24
+
+- Added local encrypted ZHCASH Core/Qt `wallet.dat` recovery for issued receive
+  addresses, with malformed-file, size and KDF-work limits.
+- Added legacy ZHC Web Wallet/Qtum keyfile recovery through WebCrypto.
+- Added authenticated PWA-compatible wallet secret and JSON backup encryption.
+- Added ZHC ownership-message signing and verification.
+- Added PWA-compatible send/MAX and native-gas reserve preflight.
+- Added transport-neutral contract dry-run and ZRC20 balance preflight.
+- Added transaction-error classification and a complete PWA/engine capability
+  matrix.
+
 ## 0.2.0 - 2026-08-24
 
 - Aligned the reusable ZHC transaction engine with the current ZHC Wallet.
