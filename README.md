@@ -8,10 +8,14 @@ Frontend-free TypeScript engine for ZHC Wallet.
 ## ZHC Wallet Desktop For Windows
 
 The official public Windows release is available from
-[`ZHC Wallet Desktop v0.2.129`](https://github.com/zerohourcash/zhc-wallet-engine/releases/tag/wallet-desktop-v0.2.129).
+[`ZHC Wallet Desktop v0.2.132`](https://github.com/zerohourcash/zhc-wallet-engine/releases/tag/wallet-desktop-v0.2.132).
 For a normal installation, download
-[`zhc-wallet-desktop-windows-x64-setup.exe`](https://github.com/zerohourcash/zhc-wallet-engine/releases/download/wallet-desktop-v0.2.129/zhc-wallet-desktop-windows-x64-setup.exe).
+[`zhc-wallet-desktop-windows-x64-setup.exe`](https://github.com/zerohourcash/zhc-wallet-engine/releases/download/wallet-desktop-v0.2.132/zhc-wallet-desktop-windows-x64-setup.exe).
 An MSI package and `SHA256SUMS.txt` are included in the same release.
+
+Version 0.2.132 uses the wallet's black Windows title bar, has no console
+window, and imports only the private-key-backed addresses explicitly marked as
+`purpose=receive` in a local ZHCASH `wallet.dat`.
 
 The desktop application uses Tauri 2 and keeps local-node RPC access and
 `wallet.dat` discovery/import inside its Rust process. It does not require a
